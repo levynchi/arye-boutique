@@ -255,10 +255,21 @@
                 });
             } catch (err) {}
         }
+        // Phones have no hover, so also preload each card's gallery as it scrolls near the screen
+        const galleryObserver = 'IntersectionObserver' in window
+            ? new IntersectionObserver(entries => {
+                entries.forEach(entry => {
+                    if (!entry.isIntersecting) return;
+                    preloadCardImages(entry.target);
+                    galleryObserver.unobserve(entry.target);
+                });
+            }, { rootMargin: '200px 0px' })
+            : null;
         document.querySelectorAll('.product-image-wrapper[data-images]').forEach(w => {
             w.addEventListener('pointerenter', () => preloadCardImages(w));
             w.addEventListener('touchstart', () => preloadCardImages(w), { passive: true });
             w.addEventListener('focusin', () => preloadCardImages(w));
+            if (galleryObserver) galleryObserver.observe(w);
         });
         
         // Arrow click handlers
@@ -288,39 +299,96 @@
             });
         });
         
-        // Touch swipe support for mobile
+        // Touch swipe for mobile: the photo follows the finger, then finishes the slide on release
+        const SWIPE_MS = 180;
+        function finishCardSwipe(wrapper, img, newIndex, fingerDir) {
+            const images = JSON.parse(wrapper.dataset.images);
+            newIndex = ((newIndex % images.length) + images.length) % images.length;
+            wrapper.dataset.switching = '1';
+            wrapper.classList.add('gallery-active');
+
+            const nextSrc = images[newIndex];
+            const loader = new Image();
+            loader.src = nextSrc;
+            const nextReady = (loader.decode ? loader.decode() : Promise.resolve()).catch(() => {});
+            const width = img.offsetWidth || wrapper.offsetWidth;
+
+            // Carry the current photo off screen in the direction the finger moved
+            img.style.transition = `transform ${SWIPE_MS}ms ease-out, opacity ${SWIPE_MS}ms ease-out`;
+            img.style.transform = `translateX(${fingerDir * width}px)`;
+            img.style.opacity = '0';
+
+            Promise.all([nextReady, new Promise(resolve => setTimeout(resolve, SWIPE_MS))]).then(() => {
+                wrapper.dataset.currentIndex = newIndex;
+                img.src = nextSrc;
+                wrapper.querySelectorAll('.product-card-dot').forEach((dot, index) => {
+                    dot.classList.toggle('active', index === newIndex);
+                });
+
+                // Bring the next photo in from the opposite side
+                img.style.transition = 'none';
+                img.style.transform = `translateX(${-fingerDir * width}px)`;
+                void img.offsetWidth;
+                img.style.transition = `transform ${SWIPE_MS}ms ease-out, opacity ${SWIPE_MS}ms ease-out`;
+                img.style.transform = '';
+                img.style.opacity = '';
+                setTimeout(() => {
+                    img.style.transition = '';
+                    delete wrapper.dataset.switching;
+                }, SWIPE_MS);
+            });
+        }
+
         const productImageWrappers = document.querySelectorAll('.product-image-wrapper[data-images]');
         productImageWrappers.forEach(wrapper => {
-            let touchStartX = 0;
-            let touchEndX = 0;
-            
+            const img = wrapper.querySelector('.product-card-image');
+            let imageCount = 0;
+            try { imageCount = JSON.parse(wrapper.dataset.images).length; } catch (err) {}
+            if (!img || imageCount <= 1) return;
+
+            let startX = 0;
+            let startY = 0;
+            let axis = null;
+
             wrapper.addEventListener('touchstart', function(e) {
-                touchStartX = e.changedTouches[0].screenX;
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+                axis = null;
+                if (!wrapper.dataset.switching) img.style.transition = 'none';
             }, { passive: true });
-            
-            wrapper.addEventListener('touchend', function(e) {
-                touchEndX = e.changedTouches[0].screenX;
-                const diff = touchStartX - touchEndX;
-                const img = wrapper.querySelector('.product-card-image');
-                
-                // Prevent swiping during animation
-                if (img && (img.classList.contains('slide-out-left') || img.classList.contains('slide-out-right'))) {
+
+            wrapper.addEventListener('touchmove', function(e) {
+                if (wrapper.dataset.switching) return;
+                const dx = e.touches[0].clientX - startX;
+                const dy = e.touches[0].clientY - startY;
+                if (axis === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+                    axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+                }
+                if (axis !== 'x') return;
+                e.preventDefault();
+                const width = img.offsetWidth || 1;
+                img.style.transform = `translateX(${dx}px)`;
+                img.style.opacity = String(1 - Math.min(Math.abs(dx) / width, 1) * 0.5);
+            }, { passive: false });
+
+            const endSwipe = function(e) {
+                if (wrapper.dataset.switching) return;
+                const dx = (e.changedTouches[0] ? e.changedTouches[0].clientX : startX) - startX;
+                if (axis === 'x' && Math.abs(dx) > 50 && e.type === 'touchend') {
+                    e.preventDefault();
+                    const currentIndex = parseInt(wrapper.dataset.currentIndex) || 0;
+                    // Same index direction as before: finger left = previous, finger right = next
+                    finishCardSwipe(wrapper, img, dx < 0 ? currentIndex - 1 : currentIndex + 1, dx < 0 ? -1 : 1);
                     return;
                 }
-                
-                if (Math.abs(diff) > 50) { // Minimum swipe distance
-                    e.preventDefault();
-                    let currentIndex = parseInt(wrapper.dataset.currentIndex) || 0;
-                    
-                    if (diff > 0) {
-                        // Swipe left, same direction as the product page
-                        updateProductCardImage(wrapper, currentIndex - 1, 'prev');
-                    } else {
-                        // Swipe right, same direction as the product page
-                        updateProductCardImage(wrapper, currentIndex + 1, 'next');
-                    }
-                }
-            });
+                // Not far enough: snap the photo back into place
+                img.style.transition = `transform ${SWIPE_MS}ms ease-out, opacity ${SWIPE_MS}ms ease-out`;
+                img.style.transform = '';
+                img.style.opacity = '';
+                setTimeout(() => { if (!wrapper.dataset.switching) img.style.transition = ''; }, SWIPE_MS);
+            };
+            wrapper.addEventListener('touchend', endSwipe);
+            wrapper.addEventListener('touchcancel', endSwipe);
         });
     });
 </script>

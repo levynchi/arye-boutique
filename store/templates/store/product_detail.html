@@ -296,148 +296,98 @@
             });
         }
         
-        thumbnails.forEach((thumbnail, index) => {
-            thumbnail.addEventListener('click', function() {
-                if (isAnimating || index === currentImageIndex) return;
-                
-                isAnimating = true;
-                
-                // Determine direction based on index
-                const direction = index > currentImageIndex ? 'next' : 'prev';
-                const slideOutClass = direction === 'next' ? 'slide-out-left' : 'slide-out-right';
-                const slideInClass = direction === 'next' ? 'slide-in-right' : 'slide-in-left';
-                
-                // Add slide-out animation
-                mainImage.classList.add(slideOutClass);
-                
-                setTimeout(() => {
-                    // Remove active class from all thumbnails
-                    thumbnails.forEach(t => t.classList.remove('active'));
-                    // Add active class to clicked thumbnail
-                    this.classList.add('active');
-                    // Update main image
-                    const imageUrl = this.getAttribute('data-image-url');
-                    if (mainImage && imageUrl) {
-                        mainImage.src = imageUrl;
-                    }
-                    // Update current index
-                    currentImageIndex = index;
-                    // Update dots
-                    updateGalleryDots(index);
-                    
-                    // Remove slide-out, add slide-in
-                    mainImage.classList.remove(slideOutClass);
-                    mainImage.classList.add(slideInClass);
-                    
-                    // Clean up slide-in class after animation
-                    setTimeout(() => {
-                        mainImage.classList.remove(slideInClass);
-                        isAnimating = false;
-                    }, 200);
-                }, 200);
+        // Download the rest of the gallery right after the main photo, so a tap on a dot,
+        // thumbnail or arrow never waits on the network
+        function preloadGallery() {
+            thumbnails.forEach(thumb => {
+                const url = thumb.getAttribute('data-image-url');
+                if (url) {
+                    const preload = new Image();
+                    preload.src = url;
+                }
             });
-        });
-        
-        // Gallery arrow navigation with slide animation
-        const prevBtn = document.getElementById('gallery-prev');
-        const nextBtn = document.getElementById('gallery-next');
-        
-        function navigateGallery(direction) {
-            if (thumbnails.length === 0 || isAnimating) return;
-            
+        }
+        if (mainImage && !mainImage.complete) {
+            mainImage.addEventListener('load', preloadGallery, { once: true });
+            mainImage.addEventListener('error', preloadGallery, { once: true });
+        } else {
+            preloadGallery();
+        }
+
+        // One slide transition shared by thumbnails, dots, arrows and swipes
+        function showGalleryImage(newIndex, direction) {
+            if (!mainImage || !thumbnails[newIndex] || isAnimating || newIndex === currentImageIndex) return;
             isAnimating = true;
-            
-            // Calculate new index
-            let newIndex;
-            if (direction === 'next') {
-                newIndex = (currentImageIndex + 1) % thumbnails.length;
-            } else {
-                newIndex = (currentImageIndex - 1 + thumbnails.length) % thumbnails.length;
-            }
-            
-            // Determine slide direction classes
+
             const slideOutClass = direction === 'next' ? 'slide-out-left' : 'slide-out-right';
             const slideInClass = direction === 'next' ? 'slide-in-right' : 'slide-in-left';
-            
-            // Add slide-out animation
-            mainImage.classList.add(slideOutClass);
-            
-            // After slide-out completes, change image and slide-in
-            setTimeout(() => {
-                // Update active thumbnail
-                thumbnails.forEach(t => t.classList.remove('active'));
-                thumbnails[newIndex].classList.add('active');
-                
-                // Update main image
-                const imageUrl = thumbnails[newIndex].getAttribute('data-image-url');
+            const imageUrl = thumbnails[newIndex].getAttribute('data-image-url');
+
+            // Mark the choice straight away so the tap is acknowledged
+            thumbnails.forEach(t => t.classList.remove('active'));
+            thumbnails[newIndex].classList.add('active');
+            updateGalleryDots(newIndex);
+            currentImageIndex = newIndex;
+
+            // Keep the current photo on screen until the next one is decoded
+            const loader = new Image();
+            loader.src = imageUrl;
+            const nextReady = (loader.decode ? loader.decode() : Promise.resolve()).catch(() => {});
+
+            nextReady.then(() => {
+                mainImage.classList.add(slideOutClass);
+                return new Promise(resolve => setTimeout(resolve, 120));
+            }).then(() => {
                 if (imageUrl) {
                     mainImage.src = imageUrl;
                 }
-                
-                // Update current index
-                currentImageIndex = newIndex;
-                // Update dots
-                updateGalleryDots(newIndex);
-                
-                // Remove slide-out, add slide-in
                 mainImage.classList.remove(slideOutClass);
                 mainImage.classList.add(slideInClass);
-                
-                // Clean up slide-in class after animation
+
                 setTimeout(() => {
                     mainImage.classList.remove(slideInClass);
                     isAnimating = false;
                 }, 120);
-            }, 120);
+            });
         }
-        
+
+        thumbnails.forEach((thumbnail, index) => {
+            thumbnail.addEventListener('click', function() {
+                showGalleryImage(index, index > currentImageIndex ? 'next' : 'prev');
+            });
+        });
+
+        // Gallery arrow navigation with slide animation
+        const prevBtn = document.getElementById('gallery-prev');
+        const nextBtn = document.getElementById('gallery-next');
+
+        function navigateGallery(direction) {
+            if (thumbnails.length === 0 || isAnimating) return;
+            const newIndex = direction === 'next'
+                ? (currentImageIndex + 1) % thumbnails.length
+                : (currentImageIndex - 1 + thumbnails.length) % thumbnails.length;
+            showGalleryImage(newIndex, direction);
+        }
+
         if (prevBtn) {
             prevBtn.addEventListener('click', function() {
                 navigateGallery('prev');
             });
         }
-        
+
         if (nextBtn) {
             nextBtn.addEventListener('click', function() {
                 navigateGallery('next');
             });
         }
-        
+
         // Dot click handler
         galleryDots.forEach((dot, index) => {
             dot.addEventListener('click', function() {
-                if (isAnimating || index === currentImageIndex) return;
-                
-                isAnimating = true;
-                const direction = index > currentImageIndex ? 'next' : 'prev';
-                const slideOutClass = direction === 'next' ? 'slide-out-left' : 'slide-out-right';
-                const slideInClass = direction === 'next' ? 'slide-in-right' : 'slide-in-left';
-                
-                mainImage.classList.add(slideOutClass);
-                
-                setTimeout(() => {
-                    thumbnails.forEach(t => t.classList.remove('active'));
-                    if (thumbnails[index]) {
-                        thumbnails[index].classList.add('active');
-                        const imageUrl = thumbnails[index].getAttribute('data-image-url');
-                        if (imageUrl) {
-                            mainImage.src = imageUrl;
-                        }
-                    }
-                    currentImageIndex = index;
-                    updateGalleryDots(index);
-                    
-                    mainImage.classList.remove(slideOutClass);
-                    mainImage.classList.add(slideInClass);
-                    
-                    setTimeout(() => {
-                        mainImage.classList.remove(slideInClass);
-                        isAnimating = false;
-                    }, 120);
-                }, 120);
+                showGalleryImage(index, index > currentImageIndex ? 'next' : 'prev');
             });
         });
-        
+
         // Touch swipe support for mobile on product detail
         const mainProductImage = document.querySelector('.main-product-image');
         if (mainProductImage && thumbnails.length > 0) {

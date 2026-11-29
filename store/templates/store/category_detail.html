@@ -256,30 +256,54 @@
             const slideOutClass = direction === 'next' ? 'slide-out-left' : 'slide-out-right';
             const slideInClass = direction === 'next' ? 'slide-in-right' : 'slide-in-left';
             
-            // Add slide-out animation
-            img.classList.add(slideOutClass);
-            
-            // After slide-out completes, change image and slide-in
-            setTimeout(() => {
+            // Keep the current image on screen until the next one is downloaded and decoded,
+            // so the frame never sits empty while the browser fetches the file
+            if (wrapper.dataset.switching) return;
+            wrapper.dataset.switching = '1';
+            const nextSrc = images[newIndex];
+            const loader = new Image();
+            loader.src = nextSrc;
+            const nextReady = (loader.decode ? loader.decode() : Promise.resolve()).catch(() => {});
+
+            nextReady.then(() => {
+                img.classList.add(slideOutClass);
+                return new Promise(resolve => setTimeout(resolve, 120));
+            }).then(() => {
                 wrapper.dataset.currentIndex = newIndex;
-                img.src = images[newIndex];
-                
-                // Remove slide-out, add slide-in
+                img.src = nextSrc;
+
                 img.classList.remove(slideOutClass);
                 img.classList.add(slideInClass);
-                
-                // Update dots
+
                 const dots = wrapper.querySelectorAll('.product-card-dot');
                 dots.forEach((dot, index) => {
                     dot.classList.toggle('active', index === newIndex);
                 });
-                
-                // Clean up slide-in class after animation
+
                 setTimeout(() => {
                     img.classList.remove(slideInClass);
+                    delete wrapper.dataset.switching;
                 }, 120);
-            }, 120);
+            });
         }
+
+        // Fetch a card's gallery images as soon as the shopper points at or touches it,
+        // so they are already cached by the time an arrow is clicked
+        function preloadCardImages(wrapper) {
+            if (wrapper.dataset.preloaded) return;
+            wrapper.dataset.preloaded = '1';
+            try {
+                JSON.parse(wrapper.dataset.images).forEach(src => {
+                    const preload = new Image();
+                    preload.src = src;
+                });
+            } catch (err) {}
+        }
+        document.querySelectorAll('.product-image-wrapper[data-images]').forEach(w => {
+            w.addEventListener('pointerenter', () => preloadCardImages(w));
+            w.addEventListener('touchstart', () => preloadCardImages(w), { passive: true });
+            w.addEventListener('focusin', () => preloadCardImages(w));
+        });
         
         // Arrow click handlers
         const productCardArrows = document.querySelectorAll('.product-card-arrow');

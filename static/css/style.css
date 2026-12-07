@@ -4187,12 +4187,6 @@ ul {
     flex-shrink: 0;
 }
 
-.price-vat-note {
-    margin: 8px 0 0;
-    font-size: 13px;
-    color: #666;
-}
-
 .coupon-input-wrapper input {
     flex: 1;
     padding: 12px 15px;

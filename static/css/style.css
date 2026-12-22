@@ -1000,14 +1000,9 @@ ul {
     }
 }
 
-/* Reduced motion (device setting or the site's accessibility toolbar): show the still image */
-@media (prefers-reduced-motion: reduce) {
-    .hero-video,
-    .hero-pause {
-        display: none;
-    }
-}
-
+/* Reduced motion in the site's accessibility toolbar shows the still image.
+   The device setting is ignored on purpose: Windows with animation effects off
+   would hide the campaign video. The pause button stays available. */
 body.accessibility-reduce-motion .hero-video,
 body.accessibility-reduce-motion .hero-pause {
     display: none;

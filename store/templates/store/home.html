@@ -4,27 +4,24 @@
 {% block title %}{{ seo.title }}{% endblock %}
 
 {% block content %}
-{% if not site_settings or not site_settings.hero_banner or not site_settings.hero_title %}
 <h1 class="visually-hidden">אריה בוטיק – בגדי ומוצרי תינוקות מכותנה בהדפסים ייחודיים</h1>
-{% endif %}
-<!-- Hero Banner -->
-{% if site_settings and site_settings.hero_banner %}
+<!-- Hero Banner: campaign video. The still image shows until the video plays, and instead of it when motion is reduced -->
 <section class="hero-banner">
     <div class="hero-image">
-        <img src="{{ site_settings.hero_banner.url|cdn_image:1920 }}" fetchpriority="high" alt="{{ site_settings.hero_title|default:'מוצרי תינוקות איכותיים' }}">
-        {% if site_settings.hero_title or site_settings.hero_subtitle %}
-        <div class="hero-content">
-            {% if site_settings.hero_title %}
-            <h1 class="hero-title">{{ site_settings.hero_title }}</h1>
-            {% endif %}
-            {% if site_settings.hero_subtitle %}
-            <p class="hero-subtitle">{{ site_settings.hero_subtitle }}</p>
-            {% endif %}
-        </div>
-        {% endif %}
+        <a href="{% url 'category_detail' 'newborn' %}" class="hero-link" aria-label="קולקציית NEWBORN: סטים של בגד גוף ורגלית ב-85 ש&quot;ח, למעבר לקנייה">
+            <picture>
+                <source media="(max-width: 768px)" srcset="{% static 'images/arye-campaign-mobile.jpg' %}">
+                <img src="{% static 'images/arye-campaign-desktop.jpg' %}" fetchpriority="high" alt="">
+            </picture>
+            <video class="hero-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true" tabindex="-1">
+                <source media="(max-width: 768px)" src="{% static 'video/arye-campaign-mobile.mp4' %}" type="video/mp4">
+                <source src="{% static 'video/arye-campaign-desktop.mp4' %}" type="video/mp4">
+            </video>
+        </a>
+        <!-- Required for accessibility: the video moves for more than 5 seconds -->
+        <button class="hero-pause" type="button" aria-label="עצירת הסרטון"></button>
     </div>
 </section>
-{% endif %}
 
 <!-- Categories Gallery -->
 <section class="categories-gallery">
@@ -242,6 +239,26 @@
 {% block extra_js %}
 <script>
     document.addEventListener('DOMContentLoaded', function() {
+        // Hero video pause button
+        const heroVideo = document.querySelector('.hero-video');
+        const heroPause = document.querySelector('.hero-pause');
+        if (heroVideo && heroPause) {
+            const syncHeroPause = () => {
+                heroPause.classList.toggle('off', heroVideo.paused);
+                heroPause.setAttribute('aria-label', heroVideo.paused ? 'הפעלת הסרטון' : 'עצירת הסרטון');
+            };
+            heroVideo.addEventListener('play', syncHeroPause);
+            heroVideo.addEventListener('pause', syncHeroPause);
+            heroPause.addEventListener('click', () => {
+                if (heroVideo.paused) {
+                    heroVideo.play().catch(syncHeroPause);
+                } else {
+                    heroVideo.pause();
+                }
+            });
+            syncHeroPause();
+        }
+
         // Heart button click handler - Wishlist toggle
         const heartButtons = document.querySelectorAll('.product-heart-btn');
         heartButtons.forEach(button => {
